@@ -51,7 +51,7 @@ final class AttendanceService
         if (!$activeQr) throw new RuntimeException('This QR code has been replaced or disabled.');
 
         $today = date('Y-m-d');
-        $holiday = Database::fetch('SELECT * FROM holidays WHERE holiday_date=? LIMIT 1', [$today]);
+        $holiday = Database::fetch('SELECT * FROM holidays WHERE holiday_date=? AND (organization_id IS NULL OR organization_id=?) LIMIT 1', [$today, (int)($person['organization_id'] ?? 0)]);
         if ($holiday && setting('allow_holiday_scan', '0') !== '1') {
             throw new RuntimeException('Attendance is closed for holiday: ' . $holiday['name']);
         }
@@ -136,7 +136,8 @@ final class AttendanceService
 
     public function markAbsences(string $date): int
     {
-        $people = Database::fetchAll('SELECT * FROM people WHERE status="Active"');
+        [$scopeSql,$scopeVal]=tenant_where('organization_id');
+        $people = Database::fetchAll('SELECT * FROM people WHERE status="Active"'.($scopeSql?' AND '.$scopeSql:''),$scopeSql?[$scopeVal]:[]);
         $count = 0;
         foreach ($people as $person) {
             $schedule = $this->resolveSchedule($person, $date);

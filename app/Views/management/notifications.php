@@ -1,29 +1,17 @@
-<div class="card">
-    <div class="card-header">
-        <h3 class="card-title">In-App Notifications</h3>
-        <div class="card-tools">
-            <form method="post" action="<?= url('notifications/read-all') ?>"><?= csrf_field() ?><button
-                    class="btn btn-sm btn-outline-primary">Mark All Read</button></form>
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div><h3 class="mb-1">Notification center</h3><p class="text-muted mb-0">In-app delivery is recorded separately from browser and email delivery.</p></div>
+    <form method="post" action="<?= url('notifications/read-all') ?>"><?= csrf_field() ?><button class="btn btn-sm btn-outline-primary">Mark all as read</button></form>
+</div>
+<div class="row">
+    <div class="col-lg-8">
+        <div class="card"><div class="card-header d-flex justify-content-between align-items-center"><strong>Notifications</strong><form method="get" class="form-inline"><select class="form-control form-control-sm" name="category" onchange="this.form.submit()"><option value="">All categories</option><?php foreach (['task_assignment'=>'Assignments','comment'=>'Comments','mention'=>'Mentions','reminder'=>'Reminders','overdue'=>'Overdue','task_completed'=>'Completed','project'=>'Projects','milestone'=>'Milestones','approval'=>'Approvals','general'=>'General'] as $key=>$label): ?><option value="<?= e($key) ?>" <?= ($category ?? '') === $key ? 'selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?></select></form></div>
+            <div class="list-group list-group-flush"><?php foreach ($items as $n): ?><div class="list-group-item <?= $n['is_read'] ? '' : 'bg-light' ?>"><div class="d-flex"><div class="flex-grow-1"><div class="d-flex align-items-center"><span class="badge badge-<?= $n['type'] === 'danger' ? 'danger' : ($n['type'] === 'warning' ? 'warning' : ($n['type'] === 'success' ? 'success' : 'info')) ?> mr-2"><?= e($n['category']) ?></span><strong><?= e($n['title']) ?></strong></div><p class="mb-1 mt-1"><?= e($n['message']) ?></p><small class="text-muted"><?= e(date('d M Y h:i A', strtotime($n['created_at']))) ?> · In-app: <?= e($n['delivery_status'] ?: 'not tracked') ?></small></div><?php if (!$n['is_read']): ?><form method="post" action="<?= url('notifications/read') ?>" class="ml-2"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $n['id'] ?>"><input type="hidden" name="target" value="<?= e($n['url'] ?? '') ?>"><button class="btn btn-sm btn-outline-secondary">Read</button></form><?php elseif ($n['url']): ?><a class="btn btn-sm btn-outline-secondary ml-2 align-self-center" href="<?= e(url($n['url'])) ?>">Open</a><?php endif; ?></div></div><?php endforeach; ?><?php if (!$items): ?><div class="list-group-item text-muted text-center py-4">No notifications.</div><?php endif; ?></div>
         </div>
     </div>
-    <div class="card-body p-0">
-        <div class="list-group list-group-flush"><?php foreach ($items as $n): ?>
-                <div class="list-group-item <?= $n['is_read'] ? '' : 'bg-light' ?>">
-                    <div class="d-flex justify-content-between">
-                        <div>
-                            <h5 class="mb-1"><i
-                                    class="fas fa-<?= $n['type'] === 'warning' ? 'exclamation-triangle' : ($n['type'] === 'success' ? 'check-circle' : 'info-circle') ?> mr-2"></i><?= e($n['title']) ?>
-                            </h5>
-                            <p class="mb-1"><?= e($n['message']) ?></p><small
-                                class="text-muted"><?= date('d M Y h:i A', strtotime($n['created_at'])) ?></small>
-                        </div><?php if (!$n['is_read']): ?>
-                            <form method="post" action="<?= url('notifications/read') ?>"><?= csrf_field() ?><input type="hidden"
-                                    name="id" value="<?= $n['id'] ?>"><input type="hidden" name="target"
-                                    value="<?= e($n['url']) ?>"><button class="btn btn-sm btn-outline-secondary">Mark
-                                    Read</button></form><?php endif; ?>
-                    </div>
-                </div><?php endforeach; ?><?php if (!$items): ?>
-                <div class="list-group-item text-muted text-center py-4">No notifications.</div><?php endif; ?>
-        </div>
+    <div class="col-lg-4">
+        <div class="card"><div class="card-header"><strong>Notification preferences</strong></div><form method="post" action="<?= url('notifications/preferences') ?>"><?= csrf_field() ?><div class="card-body p-0"><table class="table table-sm mb-0"><thead><tr><th>Category</th><th>App</th><th>Browser</th><th>Email</th></tr></thead><tbody><?php $prefMap=[];foreach($preferences as $p)$prefMap[$p['category']]=$p;foreach(['task_assignment'=>'Assignments','comment'=>'Comments','mention'=>'Mentions','reminder'=>'Reminders','overdue'=>'Overdue','task_completed'=>'Completed','project'=>'Projects','milestone'=>'Milestones','approval'=>'Approvals','general'=>'General'] as $key=>$label):$p=$prefMap[$key]??['in_app'=>1,'browser'=>1,'email'=>0]; ?><tr><td><?= e($label) ?></td><td><input type="checkbox" name="in_app[<?= e($key) ?>]" <?= $p['in_app'] ? 'checked' : '' ?>></td><td><input type="checkbox" name="browser[<?= e($key) ?>]" <?= $p['browser'] ? 'checked' : '' ?> data-browser-notification></td><td><input type="checkbox" name="email[<?= e($key) ?>]" <?= $p['email'] ? 'checked' : '' ?>></td></tr><?php endforeach; ?></tbody></table></div><div class="card-footer"><button class="btn btn-primary btn-sm">Save preferences</button><button type="button" class="btn btn-outline-secondary btn-sm float-right" id="gt-enable-browser">Enable browser notifications</button><div id="gt-browser-status" class="small text-muted mt-2"></div></div></form></div>
     </div>
 </div>
+<?php $pageScript = '<script>
+(function(){var button=document.getElementById("gt-enable-browser"),status=document.getElementById("gt-browser-status");if(!button)return;button.addEventListener("click",function(){if(!("Notification" in window)){status.textContent="This browser does not support notifications.";return;}Notification.requestPermission().then(function(permission){status.textContent=permission==="granted"?"Browser permission granted. Delivery will be acknowledged when notifications are shown.":"Permission not granted: "+permission;});});})();
+</script>'; ?>

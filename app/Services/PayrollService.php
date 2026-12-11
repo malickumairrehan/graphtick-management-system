@@ -84,6 +84,11 @@ final class PayrollService
     {
         $where = ['1=1'];
         $params = [];
+        [$scopeSql, $scopeVal] = tenant_where('p.organization_id');
+        if (empty($filters['organization_id']) && $scopeSql) {
+            $where[] = $scopeSql;
+            $params[] = $scopeVal;
+        }
         if (!empty($filters['organization_id'])) {
             $where[] = 'p.organization_id=?'; $params[] = (int) $filters['organization_id'];
         }

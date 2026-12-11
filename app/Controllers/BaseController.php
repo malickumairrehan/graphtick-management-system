@@ -12,7 +12,7 @@ abstract class BaseController
     protected function requireStaff(): void
     {
         Auth::requireLogin();
-        if (Auth::role() === 'employee') {
+        if (in_array(Auth::role(), ['employee', 'client'], true)) {
             http_response_code(403);
             view('errors/403', ['title' => 'Access Denied']);
             exit;
@@ -22,6 +22,15 @@ abstract class BaseController
     protected function superAdmin(): void { Auth::requireRoles(['super-administrator','developer']); }
     protected function csrf(): void { Csrf::enforce(); }
     protected function can(string $capability): void
+    {
+        $this->auth();
+        if (!Auth::can($capability)) {
+            http_response_code(403);
+            view('errors/403', ['title' => 'Access Denied']);
+            exit;
+        }
+    }
+    protected function requireCapability(string $capability): void
     {
         $this->auth();
         if (!Auth::can($capability)) {

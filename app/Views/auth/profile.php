@@ -26,6 +26,7 @@
                 <ul class="nav nav-pills">
                     <li class="nav-item"><a class="nav-link active" href="#details" data-toggle="tab">Profile</a></li>
                     <li class="nav-item"><a class="nav-link" href="#password" data-toggle="tab">Change Password</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#sessions" data-toggle="tab">Sessions</a></li>
                 </ul>
             </div>
             <div class="card-body">
@@ -59,6 +60,27 @@
                                         name="new_password_confirmation" required></div>
                             </div><button class="btn btn-warning">Change Password</button>
                         </form>
+                    </div>
+                    <div class="tab-pane" id="sessions">
+                        <div class="d-flex align-items-center justify-content-between mb-3">
+                            <strong>Active Sessions</strong>
+                            <form method="post" action="<?= url('sessions/revoke-all') ?>"><?= csrf_field() ?><button class="btn btn-sm btn-outline-danger">Sign out other sessions</button></form>
+                        </div>
+                        <ul class="list-group">
+                            <?php foreach ($sessions as $s): ?>
+                                <li class="list-group-item d-flex align-items-center justify-content-between flex-wrap">
+                                    <div>
+                                        <div class="font-weight-bold"><?= e($s['ip_address'] ?: 'Unknown') ?><?= $s['session_id'] === $current_session_id ? ' <span class="badge badge-info">This device</span>' : '' ?></div>
+                                        <small class="text-muted"><?= e($s['user_agent'] ?: '') ?></small><br>
+                                        <small class="text-muted">Last active: <?= e(date('d M Y h:i A', strtotime($s['last_active_at']))) ?></small>
+                                    </div>
+                                    <?php if ($s['session_id'] !== $current_session_id): ?>
+                                        <form method="post" action="<?= url('sessions/revoke') ?>" data-confirm="Revoke this session?"><?= csrf_field() ?><input type="hidden" name="session_id" value="<?= $s['id'] ?>"><button class="btn btn-sm btn-outline-danger">Revoke</button></form>
+                                    <?php endif; ?>
+                                </li>
+                            <?php endforeach; ?>
+                            <?php if (!$sessions): ?><li class="list-group-item text-muted">No active sessions.</li><?php endif; ?>
+                        </ul>
                     </div>
                 </div>
             </div>

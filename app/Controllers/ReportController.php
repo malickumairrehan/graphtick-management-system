@@ -15,7 +15,7 @@ final class ReportController extends BaseController
     public function index(): void
     {
         $this->requireStaff();[$rows,$filters]=$this->data(false);$summary=['total'=>count($rows),'present'=>0,'late'=>0,'absent'=>0,'leave'=>0];foreach($rows as $r){if(in_array($r['status'],['Present','Half-Day'],true))$summary['present']++;elseif($r['status']==='Late')$summary['late']++;elseif($r['status']==='Absent')$summary['absent']++;elseif($r['status']==='On Leave')$summary['leave']++;}
-        $categories=Database::fetchAll('SELECT * FROM categories ORDER BY name');$departments=Database::fetchAll('SELECT * FROM departments ORDER BY name');$people=Database::fetchAll('SELECT id,person_id,full_name FROM people ORDER BY full_name');
+        $categories=Database::fetchAll('SELECT * FROM categories ORDER BY name');[$depSql,$depVal]=tenant_where('organization_id');$departments=Database::fetchAll('SELECT * FROM departments'.($depSql?' WHERE '.$depSql:'').' ORDER BY name',$depSql?[$depVal]:[]);[$pSql,$pVal]=tenant_where('organization_id');$people=Database::fetchAll('SELECT id,person_id,full_name FROM people'.($pSql?' WHERE '.$pSql:'').' ORDER BY full_name',$pSql?[$pVal]:[]);
         view('reports/index',compact('rows','filters','summary','categories','departments','people')+['title'=>'Attendance Reports']);
     }
 
@@ -36,6 +36,7 @@ final class ReportController extends BaseController
         elseif($type==='monthly'&&!isset($_GET['from'])){$from=date('Y-m-01');$to=date('Y-m-t');}
         elseif($type==='yearly'&&!isset($_GET['from'])){$from=date('Y-01-01');$to=date('Y-12-31');}
         $where=['a.attendance_date BETWEEN ? AND ?'];$params=[$from,$to];
+        [$scopeSql,$scopeVal]=tenant_where('p.organization_id');if($scopeSql){$where[]=$scopeSql;$params[]=$scopeVal;}
         $person=(int)($_GET['person_id']??0);$category=(int)($_GET['category_id']??0);$department=(int)($_GET['department_id']??0);$status=trim($_GET['status']??'');$q=trim($_GET['q']??'');
         if($type==='late')$status='Late';if($type==='absent')$status='Absent';
         if($person){$where[]='p.id=?';$params[]=$person;}if($category){$where[]='p.category_id=?';$params[]=$category;}if($department){$where[]='p.department_id=?';$params[]=$department;}if(in_array($status,['Present','Late','Absent','On Leave','Holiday','Half-Day'],true)){$where[]='a.status=?';$params[]=$status;}if($q!==''){$where[]='(p.full_name LIKE ? OR p.person_id LIKE ?)';$params[]="%{$q}%";$params[]="%{$q}%";}

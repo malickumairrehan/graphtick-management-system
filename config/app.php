@@ -1,8 +1,8 @@
 <?php
 return [
-    'name' => env('APP_NAME', 'GraphTick Attendance Management System'),
+    'name' => 'GraphTick Management System',
     'brand' => [
-        'name' => 'GraphTick',
+        'name' => 'GraphTick Management System',
         'website' => 'https://graphtick.com/',
         'logo' => env('BRAND_LOGO', 'assets/graphtick-logo.png'),
         'icon' => 'assets/graphtick-icon.png',

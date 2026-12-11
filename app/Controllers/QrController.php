@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Core\Auth;
 use App\Core\Database;
 use App\Services\QrService;
 
@@ -43,6 +44,8 @@ final class QrController extends BaseController
     public function download(): void
     {
         $this->auth();$person=Database::fetch('SELECT * FROM people WHERE id=?',[(int)($_GET['id']??0)]);if(!$person||!$person['qr_image']||!is_file(PUBLIC_PATH.'/'.$person['qr_image'])){flash('error','QR image not found.');back();}
+        $isOwner = $person['user_id'] !== null && (int)$person['user_id'] === Auth::id();
+        if (Auth::role() === 'employee' && !$isOwner) { http_response_code(403); view('errors/403', ['title' => 'Access Denied']); exit; }
         activity('QR Downloaded','people',(int)$person['id'],$person['person_id']);header('Content-Type:image/png');header('Content-Disposition:attachment; filename="'.$person['person_id'].'-qr.png"');readfile(PUBLIC_PATH.'/'.$person['qr_image']);exit;
     }
 }

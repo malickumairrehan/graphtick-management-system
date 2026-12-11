@@ -10,7 +10,7 @@ final class AuthController extends BaseController
 {
     public function loginForm(): void
     {
-        if (Auth::check()) redirect('dashboard');
+        if (Auth::check()) redirect('public-dashboard');
         view('auth/login', ['title'=>'Login'], false);
     }
 
@@ -19,9 +19,11 @@ final class AuthController extends BaseController
         $this->csrf();
         $login = trim($_POST['login'] ?? '');
         if (!Auth::attempt($login, $_POST['password'] ?? '')) {
-            set_old(['login'=>$login]); flash('error','Invalid credentials or inactive account.'); redirect('login');
+            set_old(['login'=>$login]); flash('error', Auth::lastError() ?? 'Invalid credentials or inactive account.'); redirect('login');
         }
-        clear_old(); redirect(Auth::role() === 'employee' ? 'my/payroll' : 'dashboard');
+        clear_old();
+        $landing = 'public-dashboard';
+        redirect($landing);
     }
 
     public function logout(): void { $this->auth(); $this->csrf(); Auth::logout(); redirect('login'); }
@@ -73,9 +75,62 @@ final class AuthController extends BaseController
         flash('success','Password reset successfully. You can now sign in.'); redirect('login');
     }
 
+    public function activateForm(): void
+    {
+        $token = trim($_GET['token'] ?? '');
+        $user = Database::fetch('SELECT * FROM users WHERE invite_token=? AND invite_expires_at>NOW() AND status="Inactive" LIMIT 1', [$token]);
+        view('auth/activate', [
+            'title' => 'Activate Account',
+            'valid' => (bool) $user,
+            'token' => $token,
+            'name' => $user['full_name'] ?? '',
+            'email' => $user['email'] ?? '',
+        ], false);
+    }
+
+    public function activate(): void
+    {
+        $this->csrf();
+        $token = trim($_POST['token'] ?? '');
+        $password = $_POST['password'] ?? '';
+        $confirm = $_POST['password_confirmation'] ?? '';
+        if (strlen($password) < 8 || $password !== $confirm) {
+            flash('error', 'Passwords must match and contain at least 8 characters.');
+            header('Location: ' . url('activate', ['token' => $token]));
+            exit;
+        }
+        $user = Database::fetch('SELECT * FROM users WHERE invite_token=? AND invite_expires_at>NOW() AND status="Inactive" LIMIT 1', [$token]);
+        if (!$user) {
+            flash('error', 'This invitation is invalid or has expired.');
+            redirect('login');
+        }
+        Database::execute('UPDATE users SET password=?, status="Active", invite_token=NULL, invite_expires_at=NULL, activated_at=NOW() WHERE id=?', [password_hash($password, PASSWORD_DEFAULT), $user['id']]);
+        activity('Account Activated', 'users', (int) $user['id'], $user['email']);
+        flash('success', 'Account activated. You can now sign in.');
+        redirect('login');
+    }
+
+    public function revokeAllSessions(): void
+    {
+        $this->auth();
+        $this->csrf();
+        Auth::revokeOtherSessions();
+        flash('success', 'Other sessions have been signed out.');
+        back();
+    }
+
+    public function revokeSession(): void
+    {
+        $this->auth();
+        $this->csrf();
+        Auth::revokeSession((int) ($_POST['session_id'] ?? 0));
+        flash('success', 'Session revoked.');
+        back();
+    }
+
     public function profile(): void
     {
-        $this->auth(); view('auth/profile', ['title'=>'My Profile','user'=>Auth::user()]);
+        $this->auth(); view('auth/profile', ['title'=>'My Profile','user'=>Auth::user(),'sessions'=>Auth::sessions(),'current_session_id'=>session_id()]);
     }
 
     public function updateProfile(): void

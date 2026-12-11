@@ -18,13 +18,13 @@ final class PayrollController extends BaseController
             return;
         }
 
-        $orgId = (int) ($_GET['organization_id'] ?? 0);
+        $orgId = tenant_id() ?? (int) ($_GET['organization_id'] ?? 0);
         $deptId = (int) ($_GET['department_id'] ?? 0);
         $month = (int) ($_GET['month'] ?? (int) date('n'));
         $year = (int) ($_GET['year'] ?? (int) date('Y'));
 
-        $orgs = Database::fetchAll('SELECT * FROM organizations WHERE status="Active" ORDER BY name');
-        $departments = Database::fetchAll('SELECT * FROM departments WHERE status="Active" ORDER BY name');
+        [$orgSql,$orgVal]=tenant_where('id');$orgs = Database::fetchAll('SELECT * FROM organizations WHERE status="Active"'.($orgSql?' AND '.$orgSql:'').' ORDER BY name',$orgSql?[$orgVal]:[]);
+        [$depSql,$depVal]=tenant_where('organization_id');$departments = Database::fetchAll('SELECT * FROM departments WHERE status="Active"'.($depSql?' AND '.$depSql:'').' ORDER BY name',$depSql?[$depVal]:[]);
 
         $period = Database::fetch(
             'SELECT * FROM payroll_periods WHERE month=? AND year=? AND organization_id=? LIMIT 1',
@@ -61,7 +61,8 @@ final class PayrollController extends BaseController
             )['c'] ?? 0);
         }
 
-        $recentPeriods = Database::fetchAll('SELECT * FROM payroll_periods ORDER BY year DESC, month DESC LIMIT 12');
+        [$rpSql,$rpVal]=tenant_where('organization_id');
+        $recentPeriods = Database::fetchAll('SELECT * FROM payroll_periods'.($rpSql?' WHERE '.$rpSql:'').' ORDER BY year DESC, month DESC LIMIT 12',$rpSql?[$rpVal]:[]);
         $items = $period ? Database::fetchAll(
             'SELECT pi.*, p.person_id AS employee_id, p.full_name, d.name AS department_name
              FROM payroll_items pi
@@ -71,13 +72,15 @@ final class PayrollController extends BaseController
             [(int) $period['id']]
         ) : [];
 
+        [$plSql,$plVal]=tenant_where('p.organization_id');
         $pendingLeaves = Database::fetchAll(
             'SELECT lr.*, p.person_id AS employee_id, p.full_name, lt.name AS leave_name, lt.paid
              FROM payroll_leave_requests lr
              JOIN people p ON p.id = lr.person_id
              JOIN payroll_leave_types lt ON lt.id = lr.leave_type_id
-             WHERE lr.status = "Pending"
-             ORDER BY lr.created_at DESC LIMIT 20'
+             WHERE lr.status = "Pending"'.($plSql?' AND '.$plSql:'').'
+             ORDER BY lr.created_at DESC LIMIT 20',
+            $plSql ? [$plVal] : []
         );
 
         view('payroll/index', compact('stats', 'orgs', 'departments', 'period', 'recentPeriods', 'items', 'pendingLeaves', 'orgId', 'deptId', 'month', 'year') + ['title' => 'Payroll Dashboard', 'ready' => true]);
@@ -97,11 +100,11 @@ final class PayrollController extends BaseController
             'status' => trim((string) ($_GET['status'] ?? '')),
         ];
         $salaries = PayrollService::structures($filters);
-        $people = Database::fetchAll('SELECT id, person_id, full_name FROM people WHERE status="Active" ORDER BY full_name');
-        $organizations = Database::fetchAll('SELECT * FROM organizations WHERE status="Active" ORDER BY name');
-        $departments = Database::fetchAll('SELECT * FROM departments WHERE status="Active" ORDER BY name');
+        [$pSql,$pVal]=tenant_where('organization_id');$people = Database::fetchAll('SELECT id, person_id, full_name FROM people WHERE status="Active"'.($pSql?' AND '.$pSql:'').' ORDER BY full_name',$pSql?[$pVal]:[]);
+        [$orgSql,$orgVal]=tenant_where('id');$organizations = Database::fetchAll('SELECT * FROM organizations WHERE status="Active"'.($orgSql?' AND '.$orgSql:'').' ORDER BY name',$orgSql?[$orgVal]:[]);
+        [$depSql,$depVal]=tenant_where('organization_id');$departments = Database::fetchAll('SELECT * FROM departments WHERE status="Active"'.($depSql?' AND '.$depSql:'').' ORDER BY name',$depSql?[$depVal]:[]);
         $leaveTypes = Database::fetchAll('SELECT * FROM payroll_leave_types ORDER BY name');
-        $leaveRequests = Database::fetchAll('SELECT lr.*, p.full_name, p.person_id AS employee_id, lt.name AS leave_name FROM payroll_leave_requests lr JOIN people p ON p.id=lr.person_id JOIN payroll_leave_types lt ON lt.id=lr.leave_type_id ORDER BY lr.created_at DESC LIMIT 50');
+        [$lrSql,$lrVal]=tenant_where('p.organization_id');$leaveRequests = Database::fetchAll('SELECT lr.*, p.full_name, p.person_id AS employee_id, lt.name AS leave_name FROM payroll_leave_requests lr JOIN people p ON p.id=lr.person_id JOIN payroll_leave_types lt ON lt.id=lr.leave_type_id'.($lrSql?' WHERE '.$lrSql:'').' ORDER BY lr.created_at DESC LIMIT 50',$lrSql?[$lrVal]:[]);
         view('payroll/salaries', compact('salaries', 'people', 'organizations', 'departments', 'filters', 'leaveTypes', 'leaveRequests') + ['title' => 'Employee Salaries']);
     }
 
@@ -118,7 +121,7 @@ final class PayrollController extends BaseController
         if ($salary) {
             $personId = (int) $salary['person_id'];
         }
-        $people = Database::fetchAll('SELECT id, person_id, full_name, organization_id, department_id FROM people WHERE status="Active" ORDER BY full_name');
+        [$pSql,$pVal]=tenant_where('organization_id');$people = Database::fetchAll('SELECT id, person_id, full_name, organization_id, department_id FROM people WHERE status="Active"'.($pSql?' AND '.$pSql:'').' ORDER BY full_name',$pSql?[$pVal]:[]);
         $history = $personId ? PayrollService::revisionHistory($personId) : [];
         view('payroll/salary-form', compact('salary', 'people', 'personId', 'history') + ['title' => $salary ? 'Edit Salary' : 'Configure Salary']);
     }
@@ -159,8 +162,8 @@ final class PayrollController extends BaseController
             flash('error', PayrollService::initializationError());
             redirect('payroll');
         }
-        $organizations = Database::fetchAll('SELECT * FROM organizations WHERE status="Active" ORDER BY name');
-        $periods = Database::fetchAll('SELECT pp.*, o.name organization_name FROM payroll_periods pp JOIN organizations o ON o.id=pp.organization_id ORDER BY pp.year DESC, pp.month DESC');
+        [$orgSql,$orgVal]=tenant_where('id');$organizations = Database::fetchAll('SELECT * FROM organizations WHERE status="Active"'.($orgSql?' AND '.$orgSql:'').' ORDER BY name',$orgSql?[$orgVal]:[]);
+        [$perSql,$perVal]=tenant_where('pp.organization_id');$periods = Database::fetchAll('SELECT pp.*, o.name organization_name FROM payroll_periods pp JOIN organizations o ON o.id=pp.organization_id'.($perSql?' WHERE '.$perSql:'').' ORDER BY pp.year DESC, pp.month DESC',$perSql?[$perVal]:[]);
         view('payroll/periods', compact('organizations', 'periods') + ['title' => 'Monthly Payroll']);
     }
 
@@ -223,7 +226,8 @@ final class PayrollController extends BaseController
             redirect('payroll');
         }
         $periodId = (int) ($_GET['period_id'] ?? 0);
-        $period = Database::fetch('SELECT pp.*, o.name organization_name FROM payroll_periods pp JOIN organizations o ON o.id=pp.organization_id WHERE pp.id=?', [$periodId]);
+        [$ppSql,$ppVal]=tenant_where('pp.organization_id');
+        $period = Database::fetch('SELECT pp.*, o.name organization_name FROM payroll_periods pp JOIN organizations o ON o.id=pp.organization_id WHERE pp.id=?'.($ppSql?' AND '.$ppSql:''),$ppSql?[$periodId,$ppVal]:[$periodId]);
         if (!$period) {
             flash('error', 'Payroll period not found.');
             redirect('payroll/periods');
@@ -324,6 +328,8 @@ final class PayrollController extends BaseController
         $q = trim((string) ($_GET['q'] ?? ''));
         $where = ['1=1'];
         $params = [];
+        [$scopeSql,$scopeVal]=tenant_where('sp.organization_id');
+        if ($scopeSql) { $where[] = $scopeSql; $params[] = $scopeVal; }
         if ($q !== '') {
             $where[] = '(p.full_name LIKE ? OR p.person_id LIKE ? OR sp.transaction_ref LIKE ? OR sp.receipt_no LIKE ?)';
             $like = "%{$q}%";

@@ -15,6 +15,7 @@ final class AttendanceController extends BaseController
         $this->requireStaff();
         $q=trim($_GET['q']??'');$category=(int)($_GET['category_id']??0);$department=(int)($_GET['department_id']??0);$status=trim($_GET['status']??'');$from=$_GET['from']??date('Y-m-01');$to=$_GET['to']??date('Y-m-d');
         $where=['a.attendance_date BETWEEN ? AND ?'];$params=[$from,$to];
+        [$scopeSql,$scopeVal]=tenant_where('p.organization_id');if($scopeSql){$where[]=$scopeSql;$params[]=$scopeVal;}
         if($q!==''){$where[]='(p.full_name LIKE ? OR p.person_id LIKE ? OR p.qr_token LIKE ?)';$like="%{$q}%";array_push($params,$like,$like,$like);}if($category){$where[]='p.category_id=?';$params[]=$category;}if($department){$where[]='p.department_id=?';$params[]=$department;}if(in_array($status,['Present','Late','Absent','On Leave','Holiday','Half-Day'],true)){$where[]='a.status=?';$params[]=$status;}
         $w=implode(' AND ',$where);$count=Database::fetch("SELECT COUNT(*) c FROM attendance a JOIN people p ON p.id=a.person_id WHERE {$w}",$params);$p=paginate((int)$count['c'],10);
         $logs=Database::fetchAll("SELECT a.*,p.person_id,p.qr_token,p.full_name,c.name category_name,d.name department_name,s.name schedule_name FROM attendance a JOIN people p ON p.id=a.person_id JOIN categories c ON c.id=p.category_id LEFT JOIN departments d ON d.id=p.department_id LEFT JOIN attendance_schedules s ON s.id=a.schedule_id WHERE {$w} ORDER BY a.attendance_date DESC,a.updated_at DESC LIMIT {$p['per_page']} OFFSET {$p['offset']}",$params);
@@ -43,6 +44,8 @@ final class AttendanceController extends BaseController
         $department = (int)($_GET['department_id'] ?? 0);
         $where = ['a.attendance_date BETWEEN ? AND ?'];
         $params = [$from, $to];
+        [$scopeSql, $scopeVal] = tenant_where('p.organization_id');
+        if ($scopeSql) { $where[] = $scopeSql; $params[] = $scopeVal; }
         if ($q !== '') {
             $where[] = '(p.full_name LIKE ? OR p.person_id LIKE ? OR p.qr_token LIKE ?)';
             $like = "%{$q}%";
@@ -78,7 +81,7 @@ final class AttendanceController extends BaseController
 
     public function manualForm(): void
     {
-        $this->requireStaff();$people=Database::fetchAll('SELECT id,person_id,full_name FROM people WHERE status="Active" ORDER BY full_name');$schedules=Database::fetchAll('SELECT * FROM attendance_schedules WHERE status="Active" ORDER BY name');view('attendance/form',compact('people','schedules')+['title'=>'Manual Attendance','record'=>null]);
+        $this->requireStaff();[$mSql,$mVal]=tenant_where('organization_id');$people=Database::fetchAll('SELECT id,person_id,full_name FROM people WHERE status="Active"'.($mSql?' AND '.$mSql:'').' ORDER BY full_name',$mSql?[$mVal]:[]);$schedules=Database::fetchAll('SELECT * FROM attendance_schedules WHERE status="Active" ORDER BY name');view('attendance/form',compact('people','schedules')+['title'=>'Manual Attendance','record'=>null]);
     }
 
     public function manualStore(): void

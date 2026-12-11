@@ -1,7 +1,7 @@
 {
-  "name": "GraphTick Attendance Management System",
+  "name": "GraphTick Management System",
   "short_name": "GraphTick",
-  "description": "QR code attendance management by GraphTick.",
+  "description": "GraphTick Management System for HR, attendance, tasks, payroll and delivery operations.",
   "start_url": "./index.php?route=login",
   "scope": "./",
   "display": "standalone",

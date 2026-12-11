@@ -5,7 +5,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="dark">
-    <title>Sign in | GraphTick Attendance Management System</title>
+    <title>Sign in | GraphTick Management System</title>
     <link rel="icon" type="image/png" href="<?= e(public_url('assets/graphtick-icon.png')) ?>">
     <link rel="manifest" href="<?= e(public_url('manifest.webmanifest')) ?>">
     <link rel="stylesheet" href="assets/vendor/fontawesome.min.css">
@@ -248,12 +248,12 @@
             <header class="gt-brand">
                 <img class="gt-brand-mark" src="<?= e(public_url('assets/graphtick-icon.png')) ?>" alt="GraphTick logo">
                 <p class="gt-brand-name">GraphTick</p>
-                <p class="gt-brand-caption">Attendance Management System</p>
+                <p class="gt-brand-caption">Management System</p>
             </header>
 
             <section class="gt-login-card" aria-labelledby="loginHeading">
                 <div class="gt-login-card-inner">
-                    <h1 id="loginHeading">Welcome back to GraphTick</h1>
+                    <h1 id="loginHeading">Welcome back to GraphTick Management System</h1>
                     <p class="gt-login-subtitle">Attendance and workforce management, simplified.</p>
 
                     <?php if ($m = flash('error')): ?>
@@ -291,7 +291,7 @@
                         </div>
 
                         <button class="gt-submit" id="loginSubmit" type="submit">
-                            <span class="login-submit-text">Sign in to GraphTick</span>
+                            <span class="login-submit-text">Sign in to GraphTick Management System</span>
                             <span class="login-submit-loading d-none"><i class="fas fa-spinner fa-spin mr-1"></i>Signing in…</span>
                         </button>
                     </form>
@@ -302,7 +302,7 @@
                 </div>
             </section>
 
-            <p class="gt-footer">Secure attendance management for your organization.</p>
+            <p class="gt-footer">GraphTick Management System · Developer: Malick Umair Rehan · <a href="mailto:seakumbdigital@gmail.com">seakumbdigital@gmail.com</a> · <a href="https://wa.me/923122384584" target="_blank" rel="noopener">WhatsApp</a></p>
         </div>
     </main>
 

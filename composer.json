@@ -1,6 +1,6 @@
 {
-  "name": "seakumb/seakumb-qr-attendance",
-  "description": "Seakumb QR Attendance in PHP and MySQL",
+  "name": "seakumb/graphtick-management-system",
+  "description": "GraphTick Management System for attendance, HR, payroll, tasks, projects, capacity, and analytics",
   "type": "project",
   "require": {
     "php": ">=8.2",

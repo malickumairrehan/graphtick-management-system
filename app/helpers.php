@@ -4,6 +4,7 @@ declare(strict_types=1);
 use App\Core\Auth;
 use App\Core\Csrf;
 use App\Core\Database;
+use App\Core\Tenant;
 use App\Core\View;
 
 function config(string $key, mixed $default = null): mixed
@@ -108,6 +109,14 @@ function csrf_field(): string { return '<input type="hidden" name="_token" value
 function redirect(string $route, array $params = []): never { header('Location: ' . url($route, $params)); exit; }
 function back(): never { header('Location: ' . ($_SERVER['HTTP_REFERER'] ?? url('dashboard'))); exit; }
 function view(string $template, array $data = [], bool $layout = true): void { View::render($template, $data, $layout); }
+function component(string $name, array $data = []): void
+{
+    extract($data, EXTR_SKIP);
+    $file = BASE_PATH . '/app/Views/components/' . $name . '.php';
+    if (is_file($file)) {
+        require $file;
+    }
+}
 function flash(string $key, ?string $message = null): mixed
 {
     if ($message !== null) { $_SESSION['_flash'][$key] = $message; return null; }
@@ -117,13 +126,38 @@ function old(string $key, mixed $default = ''): mixed { return $_SESSION['_old']
 function set_old(array $data): void { $_SESSION['_old'] = $data; }
 function clear_old(): void { unset($_SESSION['_old']); }
 
-function setting(string $key, mixed $default = null): mixed
+function tenant_id(): ?int
+{
+    return Tenant::id();
+}
+
+function tenant_where(string $column): array
+{
+    $scope = Tenant::scope($column);
+    if (!$scope) {
+        return [null, null];
+    }
+    $col = (string) array_key_first($scope);
+    return [$col . ' = ?', $scope[$col]];
+}
+
+function setting(string $key, mixed $default = null, ?int $orgId = null): mixed
 {
     static $cache = [];
-    if (array_key_exists($key, $cache)) return $cache[$key];
+    if ($orgId === null) {
+        $orgId = tenant_id();
+    }
+    $cacheKey = $key . '|' . ($orgId ?? 'global');
+    if (array_key_exists($cacheKey, $cache)) return $cache[$cacheKey];
     try {
+        if ($orgId !== null) {
+            $row = Database::fetch('SELECT value FROM organization_settings WHERE organization_id=? AND `key`=? LIMIT 1', [$orgId, $key]);
+            if ($row) {
+                return $cache[$cacheKey] = ($row['value'] ?? $default);
+            }
+        }
         $row = Database::fetch('SELECT value FROM settings WHERE `key`=? LIMIT 1', [$key]);
-        return $cache[$key] = ($row['value'] ?? $default);
+        return $cache[$cacheKey] = ($row['value'] ?? $default);
     } catch (Throwable) {
         return $default;
     }
@@ -131,7 +165,17 @@ function setting(string $key, mixed $default = null): mixed
 
 function organization_name(): string
 {
-    $name = trim((string) setting('organization_name', ''));
+    $name = '';
+    $orgId = tenant_id();
+    if ($orgId !== null) {
+        try {
+            $row = Database::fetch('SELECT name FROM organizations WHERE id=? LIMIT 1', [$orgId]);
+            $name = trim((string) ($row['name'] ?? ''));
+        } catch (Throwable) {}
+    }
+    if ($name === '') {
+        $name = trim((string) setting('organization_name', ''));
+    }
     return $name === '' || in_array($name, ['Universal Organization', 'Seakumb Digital'], true) ? 'GraphTick' : $name;
 }
 
@@ -139,15 +183,20 @@ function activity(string $action, string $entityType = '', ?int $entityId = null
 {
     try {
         Database::execute(
-            'INSERT INTO activity_logs (user_id,action,entity_type,entity_id,details,ip_address,user_agent,created_at) VALUES (?,?,?,?,?,?,?,NOW())',
-            [Auth::id(), $action, $entityType, $entityId, $details, $_SERVER['REMOTE_ADDR'] ?? null, substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 500)]
+            'INSERT INTO activity_logs (user_id,organization_id,action,entity_type,entity_id,details,ip_address,user_agent,created_at) VALUES (?,?,?,?,?,?,?,?,NOW())',
+            [Auth::id(), tenant_id(), $action, $entityType, $entityId, $details, $_SERVER['REMOTE_ADDR'] ?? null, substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 500)]
         );
     } catch (Throwable) {}
 }
 
 function notify_user(?int $userId, string $type, string $title, string $message, string $route = ''): void
 {
-    Database::execute('INSERT INTO notifications (user_id,type,title,message,url,is_read,created_at) VALUES (?,?,?,?,?,0,NOW())', [$userId, $type, $title, $message, $route]);
+    \App\Services\NotificationService::create($userId, $type, $type, $title, $message, $route ?: null);
+}
+
+function notify_event(?int $userId, string $category, string $type, string $title, string $message, ?string $route = null, ?string $eventKey = null, ?string $entityType = null, ?int $entityId = null, ?string $scheduledFor = null): int
+{
+    return \App\Services\NotificationService::create($userId, $category, $type, $title, $message, $route, $eventKey, $entityType, $entityId, $scheduledFor);
 }
 
 function paginate(int $total, int $perPage = 10): array
@@ -197,7 +246,7 @@ function badge_class(string $status): string
 {
     return match ($status) {
         'Present','Active' => 'success', 'Late' => 'warning', 'Absent','Inactive' => 'danger',
-        'On Leave' => 'info', 'Holiday' => 'secondary', 'Half-Day' => 'primary', default => 'light'
+        'On Leave' => 'info', 'Holiday' => 'secondary', 'Half-Day' => 'primary', 'Suspended' => 'warning', default => 'light'
     };
 }
 

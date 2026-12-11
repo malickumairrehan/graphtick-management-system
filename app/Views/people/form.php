@@ -16,6 +16,10 @@
                                 name="position_role" value="<?= $v('position_role') ?>" placeholder="Optional"></div>
                     </div>
                     <div class="form-row">
+                        <div class="form-group col-md-6"><label>Joining Date</label><input type="date" class="form-control" name="joining_date" value="<?= $v('joining_date') ?>"></div>
+                        <div class="form-group col-md-6"><label>Manager</label><select class="form-control" name="manager_id"><option value="">None</option><?php foreach ($managers as $manager): ?><option value="<?= $manager['id'] ?>" <?= ((int)old('manager_id', $person['manager_id'] ?? 0) === (int)$manager['id']) ? 'selected' : '' ?>><?= e($manager['full_name']) ?></option><?php endforeach; ?></select></div>
+                    </div>
+                    <div class="form-row">
                         <div class="form-group col-md-4"><label class="required">Category</label><select
                                 class="form-control" name="category_id" required>
                                 <option value="">Choose</option><?php foreach ($categories as $c): ?>

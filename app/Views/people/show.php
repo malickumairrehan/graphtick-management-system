@@ -20,6 +20,8 @@
                             class="float-right"><?= e($person['department_name'] ?: '—') ?></span></li>
                     <li class="list-group-item"><b>Schedule</b><span
                             class="float-right"><?= e($person['schedule_name'] ?: 'Inherited') ?></span></li>
+                    <li class="list-group-item"><b>Manager</b><span class="float-right"><?= e($person['manager_name'] ?: '-') ?></span></li>
+                    <li class="list-group-item"><b>Joining date</b><span class="float-right"><?= format_date($person['joining_date']) ?></span></li>
                     <li class="list-group-item"><b>Status</b><span
                             class="float-right badge badge-<?= badge_class($person['status']) ?>"><?= e($person['status']) ?></span>
                     </li>
@@ -85,7 +87,8 @@
                     <th>Schedule</th>
                     <th>Time In</th>
                     <th>Time Out</th>
-                    <th>Break</th>
+                            <th>Break</th>
+                            <th>Hours</th>
                     <th>Status</th>
                     <th>Remarks</th>
                 </tr>
@@ -96,14 +99,20 @@
                         <td><?= e($r['schedule_name'] ?: '—') ?></td>
                         <td><?= format_time($r['time_in']) ?></td>
                         <td><?= format_time($r['time_out']) ?></td>
+                        <td><?= $r['working_hours'] !== null ? e(number_format((float)$r['working_hours'], 2).' h') : '-' ?><?php if ($r['time_out'] && $r['schedule_end_time'] && $r['time_out'] < $r['schedule_end_time']): ?><br><small class="text-warning">Early departure</small><?php endif; ?></td>
                         <td><?= format_time($r['break_out']) ?> – <?= format_time($r['break_in']) ?></td>
                         <td><span class="badge badge-<?= badge_class($r['status']) ?>"><?= e($r['status']) ?></span></td>
                         <td><?= e($r['remarks'] ?: '—') ?></td>
                     </tr><?php endforeach; ?><?php if (!$history): ?>
                     <tr>
-                        <td colspan="7" class="text-center text-muted py-3">No attendance history.</td>
+                        <td colspan="8" class="text-center text-muted py-3">No attendance history.</td>
                     </tr><?php endif; ?>
             </tbody>
         </table>
     </div>
 </div>
+<div class="row">
+    <div class="col-md-6"><div class="card"><div class="card-header"><h3 class="card-title">Leave history</h3></div><div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Type</th><th>Dates</th><th>Days</th><th>Status</th></tr></thead><tbody><?php foreach ($leaveHistory as $leave): ?><tr><td><?= e($leave['leave_name'] ?: 'Leave') ?></td><td><?= format_date($leave['start_date']) ?> - <?= format_date($leave['end_date']) ?></td><td><?= e($leave['days']) ?></td><td><span class="badge badge-<?= badge_class($leave['status']) ?>"><?= e($leave['status']) ?></span></td></tr><?php endforeach; ?><?php if (!$leaveHistory): ?><tr><td colspan="4" class="text-muted text-center">No leave history.</td></tr><?php endif; ?></tbody></table></div></div></div>
+    <div class="col-md-6"><div class="card"><div class="card-header"><h3 class="card-title">Assigned projects</h3></div><div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Project</th><th>Status</th><th>Progress</th></tr></thead><tbody><?php foreach ($projects as $project): ?><tr><td><a href="<?= url('projects/show',['id'=>$project['id']]) ?>"><?= e($project['name']) ?></a></td><td><?= e($project['status']) ?></td><td><?= e((string)($project['progress'] ?? 0)) ?>%</td></tr><?php endforeach; ?><?php if (!$projects): ?><tr><td colspan="3" class="text-muted text-center">No assigned projects.</td></tr><?php endif; ?></tbody></table></div></div></div>
+</div>
+<div class="card"><div class="card-header"><h3 class="card-title">Assigned tasks</h3></div><div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Task</th><th>Status</th><th>Priority</th><th>Due date</th><th>Estimated hours</th></tr></thead><tbody><?php foreach ($tasks as $task): ?><tr><td><?= e($task['name']) ?></td><td><?= e($task['status']) ?></td><td><?= e($task['priority'] ?: '-') ?></td><td><?= format_date($task['due_date']) ?></td><td><?= e((string)($task['estimated_hours'] ?? '-')) ?></td></tr><?php endforeach; ?><?php if (!$tasks): ?><tr><td colspan="5" class="text-muted text-center">No assigned tasks.</td></tr><?php endif; ?></tbody></table></div></div>

@@ -1,252 +1,217 @@
 <?php
 use App\Core\Auth;
 use App\Core\Database;
-$user = Auth::user();
+
+$user = Auth::user() ?: ['full_name' => 'Guest', 'photo' => '', 'role_name' => ''];
 $isEmployee = Auth::role() === 'employee';
+$isClient = Auth::role() === 'client';
+$isStaff = !$isEmployee && !$isClient;
 $current = trim($_GET['route'] ?? 'dashboard', '/');
 $unread = (int) (Database::fetch('SELECT COUNT(*) c FROM notifications WHERE is_read=0 AND (user_id IS NULL OR user_id=?)', [Auth::id()])['c'] ?? 0);
 $notices = Database::fetchAll('SELECT * FROM notifications WHERE is_read=0 AND (user_id IS NULL OR user_id=?) ORDER BY created_at DESC LIMIT 6', [Auth::id()]);
 $org = organization_name();
 $logo = brand_logo_path();
+$isSuper = in_array(Auth::role(), ['super-administrator', 'developer'], true);
+$workspaceIds = $isSuper ? null : Auth::workspaceIds();
+$workspaces = $isSuper
+    ? Database::fetchAll('SELECT id, name FROM organizations WHERE status="Active" ORDER BY name')
+    : ($workspaceIds ? Database::fetchAll('SELECT id, name FROM organizations WHERE id IN (' . implode(',', array_map('intval', $workspaceIds)) . ') AND status="Active" ORDER BY name') : []);
+$canSwitchWorkspace = $isSuper || count($workspaces) > 1;
+$sidebarDepartments = [];
+if ($isStaff && tenant_id() !== null) {
+    $sidebarDepartments = Database::fetchAll('SELECT id, name FROM departments WHERE organization_id=? AND status="Active" ORDER BY name', [tenant_id()]);
+}
+
 function nav_active(string|array $route, string $current): string
 {
     $routes = (array) $route;
-    foreach ($routes as $r)
-        if ($current === $r || str_starts_with($current, $r . '/'))
+    foreach ($routes as $r) {
+        if ($current === $r || str_starts_with($current, $r . '/')) {
             return 'active';
+        }
+    }
     return '';
 }
 ?>
 <!doctype html>
 <html lang="en">
-
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="csrf-token" content="<?= e(\App\Core\Csrf::token()) ?>">
-    <title><?= e($title ?? 'Dashboard') ?> | <?= e($org) ?></title>
+    <title><?= e($title ?? 'Dashboard') ?> | GraphTick Management System</title>
     <link rel="icon" type="image/png" href="<?= e(public_url('assets/graphtick-icon.png')) ?>">
     <link rel="manifest" href="<?= e(public_url('manifest.webmanifest')) ?>">
     <link rel="stylesheet" href="assets/vendor/fontawesome.min.css">
     <link rel="stylesheet" href="assets/vendor/adminlte.min.css">
-    <style>
-        :root { --brand:#0b1f3a; --brand-accent:#0f9f9a; --brand-blue:#2563eb; --surface:#f4f7fb; --ink:#172b4d; }
-        .brand-link { background:linear-gradient(135deg,var(--brand),#164e63) !important; min-height:60px; display:flex !important; align-items:center; }
-        .brand-logo { width:auto !important; height:42px !important; max-width:148px; object-fit:contain; object-position:center; background:#fff; padding:3px; border-radius:10px; }
-        .brand-logo-preview { display:block; width:auto; height:auto; max-width:240px; max-height:120px; object-fit:contain; object-position:center; }
-        .main-sidebar { background:linear-gradient(180deg,var(--brand),#0d3b4b) }
-        .main-header { border-bottom:1px solid #e4ebf3; }
-        .content-wrapper { background:var(--surface); }
-        .content-header h1 { color:var(--ink); font-weight:700; letter-spacing:-.02em; }
-        .card { border:0; border-radius:12px; box-shadow:0 5px 18px rgba(15,35,65,.06); }
-        .card-header { background:#fff; border-bottom:1px solid #edf1f6; padding:1rem 1.15rem; }
-        .card-title { color:var(--ink); font-weight:700; }
-        .card-footer { background:#fff; border-top:1px solid #edf1f6; }
-        .btn { border-radius:8px; font-weight:600; transition:transform .15s ease,box-shadow .15s ease,background .15s ease; }
-        .btn-primary { background:linear-gradient(135deg,var(--brand-blue),#1747b8); border-color:var(--brand-blue); box-shadow:0 4px 10px rgba(37,99,235,.14); }
-        .btn-primary:hover,.btn-primary:focus { background:linear-gradient(135deg,#1d4ed8,#123a9a); border-color:#1747b8; transform:translateY(-1px); }
-        .form-control,.custom-select { border-color:#d7e0eb; border-radius:8px; min-height:38px; }
-        .form-control:focus,.custom-select:focus { border-color:#7da5f8; box-shadow:0 0 0 .18rem rgba(37,99,235,.12); }
-        .table { background:#fff; }
-        .table thead th { background:#f7f9fc; color:#50627a; border-top:0; font-size:.78rem; text-transform:uppercase; letter-spacing:.03em; }
-        .table td,.table th { vertical-align:middle; }
-        .table-hover tbody tr:hover { background:#f7fbff; }
-        .avatar { width:42px; height:42px; border-radius:50%; object-fit:cover; background:#e9ecef; }
-        .avatar-lg { width:120px; height:120px; border-radius:10px; object-fit:cover; background:#e9ecef; }
-        .filter-card { border-top:3px solid var(--brand-blue); }
-        .qr-preview { max-width:280px; width:100%; }
-        .required:after { content:' *'; color:#dc3545; }
-        .small-box { border-radius:12px; box-shadow:0 5px 18px rgba(15,35,65,.06); }
-        .small-box .icon>i { font-size:58px; top:18px; }
-        .nav-sidebar .nav-link { margin-bottom:3px; border-radius:7px; }
-        .nav-sidebar .nav-link.active { background:rgba(37,99,235,.84) !important; box-shadow:0 5px 12px rgba(0,0,0,.12); }
-        .table-responsive { min-height:120px; }
-        .brand-text { letter-spacing:.01em; }
-        .main-footer { background:#fff; border-top:1px solid #e4ebf3; color:#60738b; }
-        @media (max-width:575.98px) {
-            .content-header h1 { font-size:1.35rem; }
-            .card-header { flex-wrap:wrap; gap:.5rem; }
-            .card-tools { width:100%; display:flex; flex-wrap:wrap; gap:.35rem; }
-            .card-tools .btn { flex:1 1 auto; }
-            .table-responsive { margin:0 -.25rem; }
-            .table { font-size:.82rem; }
-            .main-footer { font-size:.78rem; }
-        }
-    </style>
+    <link rel="stylesheet" href="assets/css/graphtick.css">
 </head>
+<body class="gt-body" data-theme="light" data-user-id="<?= (int) \App\Core\Auth::id() ?>">
+<div class="gt-shell">
 
-<body class="hold-transition sidebar-mini layout-fixed layout-navbar-fixed">
-    <div class="wrapper">
-        <nav class="main-header navbar navbar-expand navbar-white navbar-light">
-            <ul class="navbar-nav">
-                <li class="nav-item"><a class="nav-link" data-widget="pushmenu" href="#"><i class="fas fa-bars"></i></a>
-                </li>
-                <li class="nav-item d-none d-sm-inline-block"><a href="<?= url('attendance/scanner') ?>"
-                        class="nav-link"><i class="fas fa-qrcode mr-1"></i> Scanner</a></li>
-                <?php if (setting('public_kiosk_enabled', '1') === '1'):
-                    $kioskNavUrl = kiosk_url();
-                    ?>
-                    <li class="nav-item d-none d-md-inline-block"><a href="<?= e($kioskNavUrl) ?>" target="_blank"
-                            rel="noopener" class="nav-link"><i class="fas fa-desktop mr-1"></i> Public Kiosk</a></li>
-                <?php endif; ?>
-            </ul>
-            <ul class="navbar-nav ml-auto">
-                <li class="nav-item dropdown"><a class="nav-link" data-toggle="dropdown" href="#"><i
-                            class="far fa-bell"></i><?php if ($unread): ?><span
-                                class="badge badge-warning navbar-badge"><?= $unread ?></span><?php endif; ?></a>
-                    <div class="dropdown-menu dropdown-menu-lg dropdown-menu-right"><span
-                            class="dropdown-item dropdown-header"><?= $unread ?> unread notification(s)</span>
-                        <div class="dropdown-divider"></div><?php foreach ($notices as $n): ?>
-                            <form method="post" action="<?= url('notifications/read') ?>"><?= csrf_field() ?><input
-                                    type="hidden" name="id" value="<?= $n['id'] ?>"><input type="hidden" name="target"
-                                    value="<?= e($n['url']) ?>"><button class="dropdown-item text-left"><i
-                                        class="fas fa-info-circle mr-2"></i><?= e($n['title']) ?><span
-                                        class="float-right text-muted text-sm"><?= e(date('d M', strtotime($n['created_at']))) ?></span></button>
-                            </form>
-                            <div class="dropdown-divider"></div><?php endforeach; ?><a href="<?= url('notifications') ?>"
-                            class="dropdown-item dropdown-footer">View all notifications</a>
-                    </div>
-                </li>
-                <li class="nav-item dropdown"><a class="nav-link" data-toggle="dropdown" href="#"><i
-                            class="far fa-user mr-1"></i><span
-                            class="d-none d-md-inline"><?= e($user['full_name']) ?></span></a>
-                    <div class="dropdown-menu dropdown-menu-right"><a href="<?= url('profile') ?>"
-                            class="dropdown-item"><i class="fas fa-id-card mr-2"></i> Profile</a>
+    <header class="gt-topbar">
+        <div class="gt-topbar-section">
+            <button type="button" class="gt-icon-btn gt-nav-toggle" data-gt-nav-open aria-label="Open menu"><i class="fas fa-bars"></i></button>
+            <a class="gt-topbar-link" href="<?= url('attendance/scanner') ?>"><i class="fas fa-qrcode mr-2"></i>Scanner</a>
+            <a class="gt-topbar-link" href="<?= url('kiosk') ?>"><i class="fas fa-desktop mr-2"></i>Public Kiosk</a>
+            <?php component('search-input', ['placeholder' => 'Search people…', 'action' => url('people'), 'name' => 'q', 'class' => 'gt-topbar-search']); ?>
+        </div>
+        <div class="gt-topbar-section gt-right">
+            <?php component('icon-button', ['icon' => 'share-alt', 'label' => 'Share', 'attrs' => 'data-gt-share']); ?>
+            <?php component('icon-button', ['icon' => 'moon', 'label' => 'Toggle theme', 'attrs' => 'data-gt-theme-toggle']); ?>
+            <div class="dropdown">
+                <button class="gt-icon-btn dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" aria-label="Notifications"><i class="far fa-bell"></i><?php if ($unread): ?><span class="gt-topbar-dot"></span><?php endif; ?></button>
+                <div class="dropdown-menu dropdown-menu-right" style="width:320px">
+                    <span class="dropdown-header"><?= $unread ?> unread notification(s)</span>
+                    <div class="dropdown-divider"></div>
+                    <?php foreach ($notices as $n): ?>
+                        <form method="post" action="<?= url('notifications/read') ?>"><?= csrf_field() ?>
+                            <input type="hidden" name="id" value="<?= $n['id'] ?>">
+                            <input type="hidden" name="target" value="<?= e($n['url']) ?>">
+                            <button class="dropdown-item text-left"><i class="fas fa-info-circle mr-2"></i><?= e($n['title']) ?><span class="float-right text-muted small"><?= e(date('d M', strtotime($n['created_at']))) ?></span></button>
+                        </form>
                         <div class="dropdown-divider"></div>
-                        <form method="post" action="<?= url('logout') ?>"><?= csrf_field() ?><button
-                                class="dropdown-item text-danger"><i class="fas fa-sign-out-alt mr-2"></i> Sign
-                                out</button></form>
-                    </div>
-                </li>
-            </ul>
-        </nav>
-        <aside class="main-sidebar sidebar-dark-primary elevation-4"><a href="<?= url('dashboard') ?>"
-                class="brand-link"><img src="<?= e(brand_logo_url()) ?>" class="brand-image brand-logo elevation-2" alt="GraphTick logo"><span
-                    class="brand-text font-weight-light"><?= e(mb_strimwidth($org, 0, 22, 'ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦')) ?></span></a>
-            <div class="sidebar">
-                <div class="user-panel mt-3 pb-3 mb-3 d-flex">
-                    <div class="image"><?php if ($user['photo']): ?><img src="<?= upload_url($user['photo']) ?>"
-                                class="img-circle elevation-2" alt="User"><?php else: ?><span
-                                class="d-inline-flex align-items-center justify-content-center bg-secondary img-circle"
-                                style="width:34px;height:34px"><i class="fas fa-user"></i></span><?php endif; ?></div>
-                    <div class="info"><a href="<?= url('profile') ?>" class="d-block"><?= e($user['full_name']) ?></a><small
-                            class="text-muted"><?= e($user['role_name']) ?></small></div>
+                    <?php endforeach; ?>
+                    <a href="<?= url('notifications') ?>" class="dropdown-item dropdown-footer">View all notifications</a>
                 </div>
-                <nav class="mt-2">
-                    <ul class="nav nav-pills nav-sidebar flex-column" data-widget="treeview" role="menu">
-                        <?php if (!$isEmployee): ?>
-                        <li class="nav-item"><a href="<?= url('dashboard') ?>"
-                                class="nav-link <?= nav_active('dashboard', $current) ?>"><i
-                                    class="nav-icon fas fa-tachometer-alt"></i>
-                                <p>Dashboard</p>
-                            </a></li>
-                        <li class="nav-item"><a href="<?= url('attendance/scanner') ?>"
-                                class="nav-link <?= nav_active('attendance/scanner', $current) ?>"><i
-                                    class="nav-icon fas fa-camera"></i>
-                                <p>QR Scanner</p>
-                            </a></li>
-                        <li class="nav-header">ATTENDANCE</li>
-                        <li class="nav-item"><a href="<?= url('attendance') ?>"
-                                class="nav-link <?= ($current === 'attendance' || str_starts_with($current, 'attendance/edit') || str_starts_with($current, 'attendance/manual')) ? 'active' : '' ?>"><i
-                                    class="nav-icon fas fa-clipboard-check"></i>
-                                <p>Attendance Logs</p>
-                            </a></li>
-                        <li class="nav-item"><a href="<?= url('reports') ?>"
-                                class="nav-link <?= nav_active('reports', $current) ?>"><i
-                                    class="nav-icon fas fa-chart-bar"></i>
-                                <p>Reports & Export</p>
-                            </a></li>
-                        <li class="nav-header">PEOPLE & RULES</li>
-                        <li class="nav-item"><a href="<?= url('people') ?>"
-                                class="nav-link <?= nav_active('people', $current) ?>"><i
-                                    class="nav-icon fas fa-users"></i>
-                                <p>People</p>
-                            </a></li>
-                        <li class="nav-item"><a href="<?= url('categories') ?>"
-                                class="nav-link <?= nav_active('categories', $current) ?>"><i
-                                    class="nav-icon fas fa-tags"></i>
-                                <p>Categories</p>
-                            </a></li>
-                        <li class="nav-item"><a href="<?= url('departments') ?>"
-                                class="nav-link <?= nav_active('departments', $current) ?>"><i
-                                    class="nav-icon fas fa-sitemap"></i>
-                                <p>Departments / Groups</p>
-                            </a></li>
-                        <li class="nav-item"><a href="<?= url('schedules') ?>"
-                                class="nav-link <?= nav_active('schedules', $current) ?>"><i
-                                    class="nav-icon fas fa-calendar-alt"></i>
-                                <p>Schedules</p>
-                            </a></li>
-                        <li class="nav-item"><a href="<?= url('holidays') ?>"
-                                class="nav-link <?= nav_active('holidays', $current) ?>"><i
-                                    class="nav-icon fas fa-umbrella-beach"></i>
-                                <p>Holidays</p>
-                            </a></li>
-                        <li class="nav-item"><a href="<?= url('announcements') ?>"
-                                class="nav-link <?= nav_active('announcements', $current) ?>"><i
-                                    class="nav-icon fas fa-bullhorn"></i>
-                                <p>Announcements</p>
-                            </a></li>
-                        <?php endif; ?>
-                        <?php if (\App\Core\Auth::can('payroll.view')): ?>
-                            <li class="nav-header">PAYROLL</li>
-                            <li class="nav-item"><a href="<?= url('payroll') ?>" class="nav-link <?= $current === 'payroll' ? 'active' : '' ?>"><i class="nav-icon fas fa-tachometer-alt"></i><p>Payroll Dashboard</p></a></li>
-                            <?php if (\App\Core\Auth::can('payroll.manage_salaries')): ?>
-                            <li class="nav-item"><a href="<?= url('payroll/salaries') ?>" class="nav-link <?= nav_active('payroll/salaries', $current) ?>"><i class="nav-icon fas fa-user-tag"></i><p>Employee Salaries</p></a></li>
-                            <?php endif; ?>
-                            <li class="nav-item"><a href="<?= url('payroll/periods') ?>" class="nav-link <?= nav_active('payroll/periods', $current) ?>"><i class="nav-icon fas fa-calendar-check"></i><p>Monthly Payroll</p></a></li>
-                            <li class="nav-item"><a href="<?= url('payroll/payments') ?>" class="nav-link <?= nav_active('payroll/payments', $current) ?>"><i class="nav-icon fas fa-hand-holding-usd"></i><p>Salary Payments</p></a></li>
-                            <?php if (\App\Core\Auth::can('payroll.manage_settings')): ?>
-                            <li class="nav-item"><a href="<?= url('payroll/settings') ?>" class="nav-link <?= nav_active('payroll/settings', $current) ?>"><i class="nav-icon fas fa-cogs"></i><p>Payroll Settings</p></a></li>
-                            <?php endif; ?>
-                        <?php endif; ?>
-                        <?php if (\App\Core\Auth::can('payroll.view_self') && !\App\Core\Auth::can('payroll.view')): ?>
-                            <li class="nav-header">MY PAYROLL</li>
-                            <li class="nav-item"><a href="<?= url('my/payroll') ?>" class="nav-link <?= nav_active('my/payroll', $current) ?>"><i class="nav-icon fas fa-wallet"></i><p>My Payroll</p></a></li>
-                        <?php endif; ?>
-                        <?php if (\App\Core\Auth::isAdmin()): ?>
-                            <li class="nav-header">ADMINISTRATION</li>
-                            <li class="nav-item"><a href="<?= url('users') ?>"
-                                    class="nav-link <?= nav_active('users', $current) ?>"><i
-                                        class="nav-icon fas fa-user-shield"></i>
-                                    <p>System Users</p>
-                                </a></li>
-                            <li class="nav-item"><a href="<?= url('activity-logs') ?>"
-                                    class="nav-link <?= nav_active('activity-logs', $current) ?>"><i
-                                        class="nav-icon fas fa-history"></i>
-                                    <p>Activity Logs</p>
-                                </a></li><?php endif; ?>
-                        <?php if (\App\Core\Auth::role() === 'super-administrator'): ?>
-                            <li class="nav-item"><a href="<?= url('settings') ?>"
-                                    class="nav-link <?= nav_active('settings', $current) ?>"><i
-                                        class="nav-icon fas fa-cogs"></i>
-                                    <p>System Settings</p>
-                                </a></li><?php endif; ?>
-                    </ul>
-                </nav>
             </div>
-        </aside>
-        <div class="content-wrapper">
-            <section class="content-header">
-                <div class="container-fluid">
-                    <div class="row mb-2">
-                        <div class="col-sm-8">
-                            <h1><?= e($title ?? '') ?></h1>
-                        </div>
-                        <div class="col-sm-4">
-                            <ol class="breadcrumb float-sm-right">
-                                <li class="breadcrumb-item"><a href="<?= url('dashboard') ?>">Home</a></li>
-                                <li class="breadcrumb-item active"><?= e($title ?? '') ?></li>
-                            </ol>
-                        </div>
+            <div class="dropdown">
+                <button class="gt-user-trigger dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                    <?php component('avatar', ['name' => $user['full_name'], 'src' => $user['photo'] ? upload_url($user['photo']) : null, 'size' => 32]); ?>
+                </button>
+                <div class="dropdown-menu dropdown-menu-right">
+                    <div class="px-3 py-2">
+                        <div class="font-weight-bold text-truncate" style="max-width:220px"><?= e($user['full_name']) ?></div>
+                        <div class="text-muted small"><?= e($user['role_name']) ?></div>
                     </div>
+                    <div class="dropdown-divider"></div>
+                    <a class="dropdown-item" href="<?= url('profile') ?>"><i class="fas fa-id-card mr-2"></i>Profile</a>
+                    <div class="dropdown-divider"></div>
+                    <form method="post" action="<?= url('logout') ?>"><?= csrf_field() ?><button class="dropdown-item text-danger"><i class="fas fa-sign-out-alt mr-2"></i>Sign out</button></form>
                 </div>
-            </section>
-            <section class="content">
-                <div class="container-fluid"><?php if ($msg = flash('success')): ?>
-                        <div class="alert alert-success alert-dismissible"><button class="close"
-                                data-dismiss="alert">&times;</button><?= e($msg) ?></div>
-                    <?php endif; ?><?php if ($msg = flash('error')): ?>
-                        <div class="alert alert-danger alert-dismissible"><button class="close"
-                                data-dismiss="alert">&times;</button><?= e($msg) ?></div><?php endif; ?>
+            </div>
+        </div>
+    </header>
 
+    <aside class="gt-sidebar" id="gt-sidebar">
+        <a class="gt-brand" href="<?= url('public-dashboard') ?>">
+            <img src="<?= e(public_url('assets/graphtick-icon.png')) ?>" alt="GraphTick">
+            <span class="gt-brand-wordmark">GraphTick Management System</span>
+        </a>
+
+        <div class="gt-sidebar-profile">
+            <?php component('avatar', ['name' => $user['full_name'], 'src' => $user['photo'] ? upload_url($user['photo']) : null, 'size' => 48]); ?>
+            <div class="gt-sidebar-profile-meta"><strong><?= e($user['full_name']) ?></strong><span><?= e($user['role_name'] ?: 'Team member') ?></span></div>
+        </div>
+
+        <?php if ($canSwitchWorkspace): ?>
+        <div class="dropdown">
+            <button class="gt-workspace dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                <span class="gt-ws-mark"><?= e(strtoupper(substr($org, 0, 1) ?: 'G')) ?></span>
+                <span class="gt-ws-meta">
+                    <span class="gt-ws-name"><?= e($org) ?></span>
+                    <span class="gt-ws-sub">Workspace</span>
+                </span>
+            </button>
+            <div class="dropdown-menu" style="width:240px">
+                <?php foreach ($workspaces as $w): ?>
+                    <a class="dropdown-item" href="<?= url($current, ['org_id' => $w['id']]) ?>"><?= e($w['name']) ?></a>
+                <?php endforeach; ?>
+            </div>
+        </div>
+        <?php else: ?>
+        <div class="gt-workspace">
+            <span class="gt-ws-mark"><?= e(strtoupper(substr($org, 0, 1) ?: 'G')) ?></span>
+            <span class="gt-ws-meta">
+                <span class="gt-ws-name"><?= e($org) ?></span>
+                <span class="gt-ws-sub">Workspace</span>
+            </span>
+        </div>
+        <?php endif; ?>
+
+        <nav class="gt-nav">
+            <div class="gt-nav-group">Workspace</div>
+            <?php if ($isClient): ?><a class="gt-nav-item <?= nav_active('client/portal', $current) ?>" href="<?= url('client/portal') ?>"><span class="gt-nav-icon"><i class="fas fa-briefcase"></i></span>Client Portal</a><?php endif; ?>
+            <?php if (Auth::can('tasks.view')): ?>
+            <a class="gt-nav-item <?= nav_active('my-tasks/dashboard', $current) ?>" href="<?= url('my-tasks/dashboard') ?>"><span class="gt-nav-icon"><i class="fas fa-chart-pie"></i></span>Task Dashboard</a>
+            <a class="gt-nav-item <?= ($current === 'my-tasks' || (str_starts_with($current, 'my-tasks/') && $current !== 'my-tasks/dashboard')) ? 'active' : '' ?>" href="<?= url('my-tasks') ?>"><span class="gt-nav-icon"><i class="fas fa-check-square"></i></span>My Tasks</a>
+            <a class="gt-nav-item <?= nav_active('capacity', $current) ?>" href="<?= url('capacity') ?>"><span class="gt-nav-icon"><i class="fas fa-chart-area"></i></span>Capacity</a>
+            <?php endif; ?>
+            <?php if (Auth::can('projects.view')): ?>
+            <a class="gt-nav-item <?= nav_active('ai-teammates', $current) ?>" href="<?= url('ai-teammates') ?>"><span class="gt-nav-icon"><i class="fas fa-robot"></i></span>AI Teammates</a>
+            <?php endif; ?>
+            <a class="gt-nav-item <?= nav_active('notifications', $current) ?>" href="<?= url('notifications') ?>"><span class="gt-nav-icon"><i class="fas fa-inbox"></i></span>Inbox<?php if ($unread): ?><span class="gt-nav-badge"><span class="gt-badge gt-badge-blue"><?= $unread ?></span></span><?php endif; ?></a>
+            <?php if (Auth::can('projects.view')): ?>
+            <a class="gt-nav-item <?= nav_active('projects', $current) ?>" href="<?= url('projects') ?>"><span class="gt-nav-icon"><i class="fas fa-briefcase"></i></span>Projects</a>
+            <?php endif; ?>
+            <?php if (Auth::can('clients.view')): ?>
+            <a class="gt-nav-item <?= nav_active('clients', $current) ?>" href="<?= url('clients') ?>"><span class="gt-nav-icon"><i class="fas fa-building"></i></span>Clients</a>
+            <?php endif; ?>
+            <?php if ($isStaff): ?>
+            <a class="gt-nav-item <?= nav_active('departments', $current) ?>" href="#gt-dept-subnav" data-gt-subnav-toggle><span class="gt-nav-icon"><i class="fas fa-sitemap"></i></span>Departments <i class="fas fa-chevron-down ml-auto"></i></a>
+            <div class="gt-subnav" id="gt-dept-subnav">
+                <?php foreach ($sidebarDepartments as $sd): ?>
+                    <a class="gt-nav-item gt-nav-sub" href="<?= url('departments/show', ['id' => $sd['id']]) ?>"><span class="gt-nav-icon"><i class="fas fa-minus" style="font-size:.4rem"></i></span><?= e($sd['name']) ?></a>
+                <?php endforeach; ?>
+                <a class="gt-nav-item gt-nav-sub" href="<?= url('departments') ?>"><span class="gt-nav-icon"><i class="fas fa-th-list"></i></span>All Departments</a>
+            </div>
+            <a class="gt-nav-item <?= nav_active('people', $current) ?>" href="<?= url('people') ?>"><span class="gt-nav-icon"><i class="fas fa-users"></i></span>Team</a>
+            <a class="gt-nav-item <?= nav_active('reports', $current) ?>" href="<?= url('reports') ?>"><span class="gt-nav-icon"><i class="fas fa-chart-bar"></i></span>Reports</a>
+            <a class="gt-nav-item <?= nav_active('analytics', $current) ?>" href="<?= url('analytics') ?>"><span class="gt-nav-icon"><i class="fas fa-chart-pie"></i></span>Analytics</a>
+            <?php endif; ?>
+
+            <?php if ($isStaff): ?>
+            <div class="gt-nav-group">Operations</div>
+            <a class="gt-nav-item <?= nav_active('dashboard', $current) ?>" href="<?= url('dashboard') ?>"><span class="gt-nav-icon"><i class="fas fa-tachometer-alt"></i></span>Dashboard</a>
+            <a class="gt-nav-item <?= nav_active('attendance/scanner', $current) ?>" href="<?= url('attendance/scanner') ?>"><span class="gt-nav-icon"><i class="fas fa-qrcode"></i></span>QR Scanner</a>
+            <a class="gt-nav-item <?= nav_active('attendance', $current) ?>" href="<?= url('attendance') ?>"><span class="gt-nav-icon"><i class="fas fa-clipboard-check"></i></span>Attendance Logs</a>
+            <a class="gt-nav-item <?= nav_active('categories', $current) ?>" href="<?= url('categories') ?>"><span class="gt-nav-icon"><i class="fas fa-tags"></i></span>Categories</a>
+            <a class="gt-nav-item <?= nav_active('schedules', $current) ?>" href="<?= url('schedules') ?>"><span class="gt-nav-icon"><i class="fas fa-calendar-alt"></i></span>Schedules</a>
+            <a class="gt-nav-item <?= nav_active('holidays', $current) ?>" href="<?= url('holidays') ?>"><span class="gt-nav-icon"><i class="fas fa-umbrella-beach"></i></span>Holidays</a>
+            <a class="gt-nav-item <?= nav_active('announcements', $current) ?>" href="<?= url('announcements') ?>"><span class="gt-nav-icon"><i class="fas fa-bullhorn"></i></span>Announcements</a>
+            <?php endif; ?>
+
+            <?php if (Auth::can('payroll.view')): ?>
+            <div class="gt-nav-group">Payroll</div>
+            <a class="gt-nav-item <?= $current === 'payroll' ? 'active' : '' ?>" href="<?= url('payroll') ?>"><span class="gt-nav-icon"><i class="fas fa-tachometer-alt"></i></span>Payroll Dashboard</a>
+            <?php if (Auth::can('payroll.manage_salaries')): ?>
+            <a class="gt-nav-item <?= nav_active('payroll/salaries', $current) ?>" href="<?= url('payroll/salaries') ?>"><span class="gt-nav-icon"><i class="fas fa-user-tag"></i></span>Employee Salaries</a>
+            <?php endif; ?>
+            <a class="gt-nav-item <?= nav_active('payroll/periods', $current) ?>" href="<?= url('payroll/periods') ?>"><span class="gt-nav-icon"><i class="fas fa-calendar-check"></i></span>Monthly Payroll</a>
+            <a class="gt-nav-item <?= nav_active('payroll/payments', $current) ?>" href="<?= url('payroll/payments') ?>"><span class="gt-nav-icon"><i class="fas fa-hand-holding-usd"></i></span>Salary Payments</a>
+            <?php if (Auth::can('payroll.manage_settings')): ?>
+            <a class="gt-nav-item <?= nav_active('payroll/settings', $current) ?>" href="<?= url('payroll/settings') ?>"><span class="gt-nav-icon"><i class="fas fa-cogs"></i></span>Payroll Settings</a>
+            <?php endif; ?>
+            <?php endif; ?>
+
+            <?php if (Auth::can('payroll.view_self') && !Auth::can('payroll.view')): ?>
+            <div class="gt-nav-group">My Payroll</div>
+            <a class="gt-nav-item <?= nav_active('my/payroll', $current) ?>" href="<?= url('my/payroll') ?>"><span class="gt-nav-icon"><i class="fas fa-wallet"></i></span>My Payroll</a>
+            <?php endif; ?>
+
+            <?php if (Auth::isAdmin()): ?>
+            <div class="gt-nav-group">Administration</div>
+            <a class="gt-nav-item <?= nav_active('users', $current) ?>" href="<?= url('users') ?>"><span class="gt-nav-icon"><i class="fas fa-user-shield"></i></span>System Users</a>
+            <a class="gt-nav-item <?= nav_active('activity-logs', $current) ?>" href="<?= url('activity-logs') ?>"><span class="gt-nav-icon"><i class="fas fa-history"></i></span>Activity Logs</a>
+            <?php if (Auth::role() === 'super-administrator'): ?>
+            <a class="gt-nav-item <?= nav_active('settings', $current) ?>" href="<?= url('settings') ?>"><span class="gt-nav-icon"><i class="fas fa-cogs"></i></span>System Settings</a>
+            <?php endif; ?>
+            <?php endif; ?>
+        </nav>
+    </aside>
+
+    <div class="gt-backdrop" data-gt-nav-close></div>
+
+    <main class="gt-main">
+        <section class="gt-content-header">
+            <div>
+                <h1><?= e($title ?? '') ?></h1>
+                <div class="gt-breadcrumb">Home / <?= e($title ?? '') ?></div>
+            </div>
+            <?php if (!empty($pageActions)): ?><div class="gt-page-actions"><?= $pageActions ?></div><?php endif; ?>
+        </section>
+        <section class="gt-content">
+            <div class="container-fluid">
+                <?php $flashSuccess = flash('success'); $flashError = flash('error'); ?>
+                <?php if ($flashSuccess): ?><?php component('toast', ['type' => 'success', 'message' => $flashSuccess]); ?><?php endif; ?>
+                <?php if ($flashError): ?><?php component('toast', ['type' => 'error', 'message' => $flashError]); ?><?php endif; ?>

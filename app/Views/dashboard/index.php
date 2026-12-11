@@ -44,6 +44,10 @@
     </div>
 </div>
 <div class="row">
+    <div class="col-lg-3 col-6"><div class="small-box bg-info"><div class="inner"><h3><?= $stats['on_leave'] ?></h3><p>On Leave Today</p></div><div class="icon"><i class="fas fa-umbrella-beach"></i></div><a href="<?= url('payroll') ?>" class="small-box-footer">View leave records <i class="fas fa-arrow-circle-right"></i></a></div></div>
+    <div class="col-lg-3 col-6"><div class="small-box bg-secondary"><div class="inner"><h3><?= $stats['pending_leave'] ?></h3><p>Pending Leave Approvals</p></div><div class="icon"><i class="fas fa-user-clock"></i></div><a href="<?= url('payroll') ?>" class="small-box-footer">Open payroll dashboard <i class="fas fa-arrow-circle-right"></i></a></div></div>
+</div>
+<div class="row">
     <div class="col-md-8">
         <div class="card">
             <div class="card-header">

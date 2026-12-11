@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 use App\Core\Auth;
 use App\Core\Database;
+use App\Core\Tenant;
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_name('uqams_session');
@@ -74,9 +75,10 @@ require BASE_PATH . '/app/helpers.php';
 
 if (is_file(BASE_PATH . '/.env')) {
     try {
+        Auth::boot();
+        Tenant::resolve();
         $timezone = setting('timezone', 'Australia/Sydney');
         date_default_timezone_set($timezone ?: 'Australia/Sydney');
-        Auth::boot();
     } catch (Throwable $e) {
         // Keep the installation marker intact when the database is temporarily
         // unavailable. The front controller will render a safe 503 page rather
